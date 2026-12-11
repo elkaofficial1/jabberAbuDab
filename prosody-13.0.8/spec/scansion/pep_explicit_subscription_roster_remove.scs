@@ -1,0 +1,275 @@
+# PEP: explicit subscriptions are cancelled when the subscriber is removed from the roster
+
+[Client] Juliet
+	jid: pep-remove-juliet@localhost
+	password: password
+
+[Client] Romeo
+	jid: pep-remove-romeo@localhost
+	password: password
+
+-----
+
+Juliet connects
+
+Juliet sends:
+	<presence/>
+
+Juliet receives:
+	<presence from="${Juliet's full JID}"/>
+
+Romeo connects
+
+Romeo sends:
+	<presence/>
+
+Romeo receives:
+	<presence from="${Romeo's full JID}"/>
+
+# Node with the default access model, 'presence'
+
+Juliet sends:
+	<iq type='set' id='pub1'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>one</secret>
+				</item>
+			</publish>
+		</pubsub>
+	</iq>
+
+Juliet receives:
+	<iq type='result' id='pub1'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'/>
+			</publish>
+		</pubsub>
+	</iq>
+
+# Romeo gets a subscription to Juliet's presence
+
+Romeo sends:
+	<presence type='subscribe' to="${Juliet's JID}"/>
+
+Romeo receives:
+	<presence type='unavailable' from="${Juliet's JID}" to="${Romeo's JID}"/>
+
+Juliet receives:
+	<presence type='subscribe' from="${Romeo's JID}" to="${Juliet's JID}"/>
+
+Juliet sends:
+	<presence type='subscribed' to="${Romeo's JID}"/>
+
+Romeo receives:
+	<presence from="${Juliet's full JID}" to="${Romeo's JID}">
+		<x xmlns='vcard-temp:x:update'>
+			<photo/>
+		</x>
+		<delay xmlns='urn:xmpp:delay' stamp='{scansion:any}' from='localhost'/>
+	</presence>
+
+# Which allows him to explicitly subscribe to the node
+
+Romeo sends:
+	<iq type='set' id='sub1' to="${Juliet's JID}">
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<subscribe node='urn:example:secret' jid="${Romeo's JID}"/>
+		</pubsub>
+	</iq>
+
+Romeo receives:
+	<iq type='result' id='sub1' from="${Juliet's JID}">
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<subscription node='urn:example:secret' jid="${Romeo's JID}" subscription='subscribed'/>
+		</pubsub>
+	</iq>
+
+Romeo receives:
+	<message type='headline' from="${Juliet's JID}" to="${Romeo's JID}" id='{scansion:any}'>
+		<event xmlns='http://jabber.org/protocol/pubsub#event'>
+			<items node='urn:example:secret'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>one</secret>
+				</item>
+			</items>
+		</event>
+	</message>
+
+# And to a second node, which has the 'open' access model
+
+Juliet sends:
+	<iq type='set' id='pub2'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:public'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>hello</secret>
+				</item>
+			</publish>
+			<publish-options>
+				<x xmlns='jabber:x:data' type='submit'>
+					<field var='FORM_TYPE' type='hidden'>
+						<value>http://jabber.org/protocol/pubsub#publish-options</value>
+					</field>
+					<field var='pubsub#access_model'>
+						<value>open</value>
+					</field>
+				</x>
+			</publish-options>
+		</pubsub>
+	</iq>
+
+Juliet receives:
+	<iq type='result' id='pub2'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:public'>
+				<item id='current'/>
+			</publish>
+		</pubsub>
+	</iq>
+
+Romeo sends:
+	<iq type='set' id='sub2' to="${Juliet's JID}">
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<subscribe node='urn:example:public' jid="${Romeo's JID}"/>
+		</pubsub>
+	</iq>
+
+Romeo receives:
+	<iq type='result' id='sub2' from="${Juliet's JID}">
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<subscription node='urn:example:public' jid="${Romeo's JID}" subscription='subscribed'/>
+		</pubsub>
+	</iq>
+
+Romeo receives:
+	<message type='headline' from="${Juliet's JID}" to="${Romeo's JID}" id='{scansion:any}'>
+		<event xmlns='http://jabber.org/protocol/pubsub#event'>
+			<items node='urn:example:public'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>hello</secret>
+				</item>
+			</items>
+		</event>
+	</message>
+
+Juliet sends:
+	<iq type='get' id='subs1'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub#owner'>
+			<subscriptions node='urn:example:secret'/>
+		</pubsub>
+	</iq>
+
+Juliet receives:
+	<iq type='result' id='subs1'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub#owner'>
+			<subscriptions>
+				<subscription node='urn:example:secret' jid="${Romeo's JID}" subscription='subscribed'/>
+			</subscriptions>
+		</pubsub>
+	</iq>
+
+# Juliet removes Romeo from her roster
+
+Juliet sends:
+	<iq type='set' id='rm1'>
+		<query xmlns='jabber:iq:roster'>
+			<item jid="${Romeo's JID}" subscription='remove'/>
+		</query>
+	</iq>
+
+Romeo receives:
+	<presence type='unavailable' from="${Juliet's full JID}" to="${Romeo's JID}"/>
+
+Juliet receives:
+	<iq type='result' id='rm1'/>
+
+# The subscription he can no longer have is cancelled, the other is kept
+
+Juliet sends:
+	<iq type='get' id='subs2'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub#owner'>
+			<subscriptions node='urn:example:secret'/>
+		</pubsub>
+	</iq>
+
+Juliet receives:
+	<iq type='result' id='subs2'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub#owner'>
+			<subscriptions/>
+		</pubsub>
+	</iq>
+
+Juliet sends:
+	<iq type='get' id='subs3'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub#owner'>
+			<subscriptions node='urn:example:public'/>
+		</pubsub>
+	</iq>
+
+Juliet receives:
+	<iq type='result' id='subs3'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub#owner'>
+			<subscriptions>
+				<subscription node='urn:example:public' jid="${Romeo's JID}" subscription='subscribed'/>
+			</subscriptions>
+		</pubsub>
+	</iq>
+
+Juliet sends:
+	<iq type='set' id='pub3'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>two</secret>
+				</item>
+			</publish>
+		</pubsub>
+	</iq>
+
+Juliet receives:
+	<iq type='result' id='pub3'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'/>
+			</publish>
+		</pubsub>
+	</iq>
+
+# Romeo must not be notified of that, so the next thing he sees is this
+
+Juliet sends:
+	<iq type='set' id='pub4'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:public'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>world</secret>
+				</item>
+			</publish>
+		</pubsub>
+	</iq>
+
+Romeo receives:
+	<message type='headline' from="${Juliet's JID}" to="${Romeo's JID}" id='{scansion:any}'>
+		<event xmlns='http://jabber.org/protocol/pubsub#event'>
+			<items node='urn:example:public'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>world</secret>
+				</item>
+			</items>
+		</event>
+	</message>
+
+Juliet receives:
+	<iq type='result' id='pub4'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:public'>
+				<item id='current'/>
+			</publish>
+		</pubsub>
+	</iq>
+
+Juliet disconnects
+
+Romeo disconnects

@@ -1,0 +1,178 @@
+# MUC MAM: Archive queries from unaffiliated non-occupants are rejected
+
+[Client] Romeo
+	jid: user@localhost
+	password: password
+
+[Client] Juliet
+	jid: user2@localhost
+	password: password
+
+-----
+
+Romeo connects
+
+Romeo sends:
+	<presence to="room@conference.localhost/Romeo">
+		<x xmlns="http://jabber.org/protocol/muc"/>
+	</presence>
+
+Romeo receives:
+	<presence from='room@conference.localhost/Romeo'>
+		<x xmlns='http://jabber.org/protocol/muc#user'>
+			<status code='201'/>
+			<item jid="${Romeo's full JID}" affiliation='owner' role='moderator'/>
+			<status code='110'/>
+		</x>
+	</presence>
+
+Romeo receives:
+	<message type='groupchat' from='room@conference.localhost'><subject/></message>
+
+# Submit config form
+Romeo sends:
+	<iq id='config1' to='room@conference.localhost' type='set'>
+		<query xmlns='http://jabber.org/protocol/muc#owner'>
+			<x xmlns='jabber:x:data' type='submit'>
+				<field var='FORM_TYPE'>
+					<value>http://jabber.org/protocol/muc#roomconfig</value>
+				</field>
+			</x>
+		</query>
+	</iq>
+
+Romeo receives:
+	<iq id="config1" from="room@conference.localhost" type="result">
+	</iq>
+
+Romeo sends:
+	<message type="groupchat" to="room@conference.localhost" id="msg1">
+		<body>When shall we three meet again?</body>
+	</message>
+
+Romeo receives:
+	<message type="groupchat" from="room@conference.localhost/Romeo" id="msg1">
+		<body>When shall we three meet again?</body>
+		<stanza-id xmlns="urn:xmpp:sid:0" by="room@conference.localhost" id="{scansion:any}"/>
+	</message>
+
+Juliet connects
+
+# Juliet has not joined the room and has no affiliation with it
+
+Juliet sends:
+	<iq type="set" to="room@conference.localhost" id="mam1">
+		<query xmlns="urn:xmpp:mam:2" queryid="q1"/>
+	</iq>
+
+Juliet receives:
+	<iq type="error" from="room@conference.localhost" id="mam1">
+		<error type="auth">
+			<forbidden xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/>
+		</error>
+	</iq>
+
+# After joining, she can query the archive
+
+Juliet sends:
+	<presence to="room@conference.localhost/Juliet">
+		<x xmlns="http://jabber.org/protocol/muc">
+			<history maxstanzas="0"/>
+		</x>
+	</presence>
+
+Juliet receives:
+	<presence from="room@conference.localhost/Romeo"/>
+
+Juliet receives:
+	<presence from="room@conference.localhost/Juliet"/>
+
+Juliet receives:
+	<message type='groupchat' from='room@conference.localhost'><subject/></message>
+
+Romeo receives:
+	<presence from="room@conference.localhost/Juliet"/>
+
+Juliet sends:
+	<iq type="set" to="room@conference.localhost" id="mam2">
+		<query xmlns="urn:xmpp:mam:2" queryid="q2"/>
+	</iq>
+
+Juliet receives:
+	<message from="room@conference.localhost">
+		<result xmlns="urn:xmpp:mam:2" queryid="q2" id="{scansion:any}">
+			<forwarded xmlns="urn:xmpp:forward:0">
+				<delay xmlns="urn:xmpp:delay" stamp="{scansion:any}"/>
+				<message xmlns="jabber:client" type="groupchat" from="room@conference.localhost/Romeo" id="msg1" xml:lang="en">
+					<body>When shall we three meet again?</body>
+					<occupant-id xmlns="urn:xmpp:occupant-id:0" id="{scansion:any}"/>
+				</message>
+			</forwarded>
+		</result>
+	</message>
+
+Juliet receives:
+	<iq type="result" from="room@conference.localhost" id="mam2"/>
+
+# After leaving, she is refused again
+
+Juliet sends:
+	<presence type="unavailable" to="room@conference.localhost/Juliet"/>
+
+Juliet receives:
+	<presence type="unavailable" from="room@conference.localhost/Juliet"/>
+
+Romeo receives:
+	<presence type="unavailable" from="room@conference.localhost/Juliet"/>
+
+Juliet sends:
+	<iq type="set" to="room@conference.localhost" id="mam3">
+		<query xmlns="urn:xmpp:mam:2" queryid="q3"/>
+	</iq>
+
+Juliet receives:
+	<iq type="error" from="room@conference.localhost" id="mam3">
+		<error type="auth">
+			<forbidden xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/>
+		</error>
+	</iq>
+
+# Unless she is made a member
+
+Romeo sends:
+	<iq id='member1' to='room@conference.localhost' type='set'>
+		<query xmlns='http://jabber.org/protocol/muc#admin'>
+			<item affiliation='member' jid="${Juliet's JID}"/>
+		</query>
+	</iq>
+
+Romeo receives:
+	<message from='room@conference.localhost'>
+		<x xmlns='http://jabber.org/protocol/muc#user'>
+			<item affiliation='member' jid="${Juliet's JID}"/>
+		</x>
+	</message>
+
+Romeo receives:
+	<iq id='member1' from='room@conference.localhost' type='result'/>
+
+Juliet sends:
+	<iq type="set" to="room@conference.localhost" id="mam4">
+		<query xmlns="urn:xmpp:mam:2" queryid="q4"/>
+	</iq>
+
+Juliet receives:
+	<message from="room@conference.localhost">
+		<result xmlns="urn:xmpp:mam:2" queryid="q4" id="{scansion:any}">
+			<forwarded xmlns="urn:xmpp:forward:0">
+				<delay xmlns="urn:xmpp:delay" stamp="{scansion:any}"/>
+				<message xmlns="jabber:client" type="groupchat" from="room@conference.localhost/Romeo" id="msg1" xml:lang="en">
+					<body>When shall we three meet again?</body>
+					<occupant-id xmlns="urn:xmpp:occupant-id:0" id="{scansion:any}"/>
+				</message>
+			</forwarded>
+		</result>
+	</message>
+
+Juliet receives:
+	<iq type="result" from="room@conference.localhost" id="mam4"/>

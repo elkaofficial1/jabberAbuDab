@@ -1,0 +1,171 @@
+# PEP: explicit subscription stops receiving notifications when presence subscription is revoked
+
+[Client] Juliet
+	jid: pep-revoke-juliet@localhost
+	password: password
+
+[Client] Romeo
+	jid: pep-revoke-romeo@localhost
+	password: password
+
+-----
+
+Juliet connects
+
+Juliet sends:
+	<presence/>
+
+Juliet receives:
+	<presence from="${Juliet's full JID}"/>
+
+Romeo connects
+
+Romeo sends:
+	<presence/>
+
+Romeo receives:
+	<presence from="${Romeo's full JID}"/>
+
+# Node with the default access model, 'presence'
+
+Juliet sends:
+	<iq type='set' id='pub1'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>one</secret>
+				</item>
+			</publish>
+		</pubsub>
+	</iq>
+
+Juliet receives:
+	<iq type='result' id='pub1'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'/>
+			</publish>
+		</pubsub>
+	</iq>
+
+# Romeo gets a subscription to Juliet's presence
+
+Romeo sends:
+	<presence type='subscribe' to="${Juliet's JID}"/>
+
+Romeo receives:
+	<presence type='unavailable' from="${Juliet's JID}" to="${Romeo's JID}"/>
+
+Juliet receives:
+	<presence type='subscribe' from="${Romeo's JID}" to="${Juliet's JID}"/>
+
+Juliet sends:
+	<presence type='subscribed' to="${Romeo's JID}"/>
+
+Romeo receives:
+	<presence from="${Juliet's full JID}" to="${Romeo's JID}">
+		<x xmlns='vcard-temp:x:update'>
+			<photo/>
+		</x>
+		<delay xmlns='urn:xmpp:delay' stamp='{scansion:any}' from='localhost'/>
+	</presence>
+
+# Which allows him to explicitly subscribe to the node
+
+Romeo sends:
+	<iq type='set' id='sub1' to="${Juliet's JID}">
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<subscribe node='urn:example:secret' jid="${Romeo's JID}"/>
+		</pubsub>
+	</iq>
+
+Romeo receives:
+	<iq type='result' id='sub1' from="${Juliet's JID}">
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<subscription node='urn:example:secret' jid="${Romeo's JID}" subscription='subscribed'/>
+		</pubsub>
+	</iq>
+
+Romeo receives:
+	<message type='headline' from="${Juliet's JID}" to="${Romeo's JID}" id='{scansion:any}'>
+		<event xmlns='http://jabber.org/protocol/pubsub#event'>
+			<items node='urn:example:secret'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>one</secret>
+				</item>
+			</items>
+		</event>
+	</message>
+
+Juliet sends:
+	<iq type='set' id='pub2'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>two</secret>
+				</item>
+			</publish>
+		</pubsub>
+	</iq>
+
+Romeo receives:
+	<message type='headline' from="${Juliet's JID}" to="${Romeo's JID}" id='{scansion:any}'>
+		<event xmlns='http://jabber.org/protocol/pubsub#event'>
+			<items node='urn:example:secret'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>two</secret>
+				</item>
+			</items>
+		</event>
+	</message>
+
+Juliet receives:
+	<iq type='result' id='pub2'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'/>
+			</publish>
+		</pubsub>
+	</iq>
+
+# Juliet revokes Romeo's presence subscription
+
+Juliet sends:
+	<presence type='unsubscribed' to="${Romeo's JID}"/>
+
+Romeo receives:
+	<presence type='unavailable' from="${Juliet's full JID}" to="${Romeo's JID}"/>
+
+Juliet sends:
+	<iq type='set' id='pub3'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'>
+					<secret xmlns='urn:example:secret'>three</secret>
+				</item>
+			</publish>
+		</pubsub>
+	</iq>
+
+Juliet receives:
+	<iq type='result' id='pub3'>
+		<pubsub xmlns='http://jabber.org/protocol/pubsub'>
+			<publish node='urn:example:secret'>
+				<item id='current'/>
+			</publish>
+		</pubsub>
+	</iq>
+
+# Romeo must not have been notified, so the next thing he sees is the reply to this
+
+Romeo sends:
+	<iq type='get' id='ping1' to='localhost'>
+		<ping xmlns='urn:xmpp:ping'/>
+	</iq>
+
+Romeo receives:
+	<iq type='result' id='ping1' from='localhost'/>
+
+Juliet disconnects
+
+Romeo disconnects

@@ -1,0 +1,125 @@
+# MUC: Mediated invites and declines must not relay arbitrary children of the sender's message from the room's JID
+
+[Client] Romeo
+	jid: user@localhost
+	password: password
+
+[Client] Juliet
+	jid: user2@localhost
+	password: password
+
+[Client] Victim
+	jid: user3@localhost/victim
+	password: password
+
+-----
+
+Romeo connects
+
+Romeo sends:
+	<presence to="room@conference.localhost/Romeo">
+		<x xmlns="http://jabber.org/protocol/muc"/>
+	</presence>
+
+Romeo receives:
+	<presence from='room@conference.localhost/Romeo'>
+		<x xmlns='http://jabber.org/protocol/muc#user'>
+			<status code='201'/>
+			<item jid="${Romeo's full JID}" affiliation='owner' role='moderator'/>
+			<status code='110'/>
+		</x>
+	</presence>
+
+Romeo receives:
+	<message type='groupchat' from='room@conference.localhost'><subject/></message>
+
+Romeo sends:
+	<iq id='config1' to='room@conference.localhost' type='set'>
+		<query xmlns='http://jabber.org/protocol/muc#owner'>
+			<x xmlns='jabber:x:data' type='submit'>
+				<field var='FORM_TYPE'>
+					<value>http://jabber.org/protocol/muc#roomconfig</value>
+				</field>
+			</x>
+		</query>
+	</iq>
+
+Romeo receives:
+	<iq id="config1" from="room@conference.localhost" type="result"/>
+
+Juliet connects
+
+Juliet sends:
+	<presence to="room@conference.localhost/Juliet">
+		<x xmlns="http://jabber.org/protocol/muc"/>
+	</presence>
+
+Juliet receives:
+	<presence from="room@conference.localhost/Romeo" />
+
+Juliet receives:
+	<presence from="room@conference.localhost/Juliet" />
+
+Juliet receives:
+	<message type='groupchat' from='room@conference.localhost'><subject/></message>
+
+Romeo receives:
+	<presence from="room@conference.localhost/Juliet" />
+
+Victim connects
+
+Victim sends:
+	<presence/>
+
+Victim receives:
+	<presence from="${Victim's full JID}"/>
+
+# Juliet, an unaffiliated participant, smuggles extra children in an invite.
+# The invitee must get the generated body, not Juliet's. This is not a strict
+# match, as the order of <body/> and <x xmlns='jabber:x:conference'/> varies.
+Juliet sends:
+	<message to='room@conference.localhost' id='inv1'>
+		<x xmlns='http://jabber.org/protocol/muc#user'>
+			<invite to="${Victim's full JID}"/>
+		</x>
+		<subject>Forged subject</subject>
+		<body>Forged body from the room</body>
+		<thread>t1</thread>
+		<replace xmlns='urn:xmpp:message-correct:0' id='some-earlier-id'/>
+		<forged xmlns='urn:example:anything'><inner attr='1'/></forged>
+	</message>
+
+Victim receives:
+	<message from='room@conference.localhost' to="${Victim's full JID}" id='inv1'>
+		<x xmlns='http://jabber.org/protocol/muc#user'>
+			<invite from='room@conference.localhost/Juliet'><reason/></invite>
+		</x>
+		<body>room@conference.localhost/Juliet invited you to the room room@conference.localhost</body>
+		<x xmlns='jabber:x:conference' jid='room@conference.localhost'/>
+	</message>
+
+# Declines are built the same way, and any JID may send them.
+# Only the decline itself may reach the target.
+Victim sends:
+	<message to='room@conference.localhost' id='dec1'>
+		<x xmlns='http://jabber.org/protocol/muc#user'>
+			<decline to="${Juliet's full JID}"/>
+		</x>
+		<subject>Forged subject</subject>
+		<body>Forged body from the room</body>
+		<forged xmlns='urn:example:anything'/>
+	</message>
+
+Juliet receives:
+	<message from='room@conference.localhost' to="${Juliet's full JID}" id='dec1' xml:lang='en' scansion:strict='true'>
+		<x xmlns='http://jabber.org/protocol/muc#user'>
+			<decline from="${Victim's full JID}"><reason/></decline>
+		</x>
+		<body>user3@localhost/victim declined your invite to the room room@conference.localhost</body>
+	</message>
+
+Victim disconnects
+
+Juliet disconnects
+
+Romeo disconnects
